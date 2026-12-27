@@ -1,97 +1,77 @@
 #include <Geode/Geode.hpp>
+#include <Geode/ui/Popup.hpp>
 #include <Geode/binding/EditorUI.hpp>
 #include <Geode/binding/LevelEditorLayer.hpp>
-#include <Geode/modify/EditorPauseLayer.hpp>
 #include "EditorActions.hpp"
-#include "CommandParser.hpp"
 
 using namespace geode::prelude;
 
 namespace Ryofeer {
     namespace {
-        EditorUI* getEditor(EditorPauseLayer* pause) {
-            if (!pause || !pause->m_editorLayer) return nullptr;
-            return pause->m_editorLayer->m_editorUI;
-        }
+        // Una sola ventana. La X y el boton atras de Android la cierran
+        // sin ejecutar ninguna accion.
+        class StudioPopup : public geode::Popup {
+        protected:
+            EditorUI* m_editor = nullptr;
 
-        void showEditorTools(EditorPauseLayer* pause) {
-            createQuickPopup(
-                "Ryofeer | Herramientas",
-                "Selecciona una acción del editor.",
-                "Seleccionar todo", "Borrar selección",
-                [pause](auto, bool second) {
-                    auto editor = getEditor(pause);
-                    if (!editor) return;
-                    if (second) {
-                        deleteSelection(editor);
-                        FLAlertLayer::create("Ryofeer", "Se envió la acción de borrar al editor.", "OK")->show();
-                    } else {
-                        selectEverything(editor);
-                    }
-                }
-            );
-        }
+            void addButton(char const* text, float x, float y, cocos2d::SEL_MenuHandler handler) {
+                auto sprite = ButtonSprite::create(text);
+                sprite->setScale(.65f);
+                auto button = CCMenuItemSpriteExtra::create(sprite, this, handler);
+                button->setPosition({x, y});
+                m_buttonMenu->addChild(button);
+            }
 
-        void showHistory(EditorPauseLayer* pause) {
-            createQuickPopup(
-                "Ryofeer | Historial",
-                "Deshacer o rehacer la última acción registrada por el editor.",
-                "Deshacer", "Rehacer",
-                [pause](auto, bool second) {
-                    auto editor = getEditor(pause);
-                    if (!editor) return;
-                    if (second) redo(editor);
-                    else undo(editor);
-                }
-            );
-        }
+            bool init(EditorUI* editor) {
+                if (!Popup::init(340.f, 230.f)) return false;
+                m_editor = editor;
+                this->setTitle("AutoDeco");
 
-        void showMore(EditorPauseLayer* pause) {
-            createQuickPopup(
-                "Ryofeer | Más acciones",
-                "Puedes generar decoración básica o abrir el historial.",
-                "Deco básica", "Historial",
-                [pause](auto, bool second) {
-                    if (second) {
-                        showHistory(pause);
-                        return;
-                    }
-                    auto editor = getEditor(pause);
-                    if (!editor) return;
-                    createBasicDeco(editor);
-                    FLAlertLayer::create("Ryofeer", "Decoración geométrica básica añadida. Usa Deshacer si quieres revertirla.", "OK")->show();
+                addButton("Crear Layout", 90.f, 165.f, menu_selector(StudioPopup::onLayout));
+                addButton("Deco basica", 250.f, 165.f, menu_selector(StudioPopup::onDeco));
+                addButton("Seleccionar todo", 90.f, 125.f, menu_selector(StudioPopup::onSelectAll));
+                addButton("Borrar", 250.f, 125.f, menu_selector(StudioPopup::onDelete));
+                addButton("Deshacer", 90.f, 85.f, menu_selector(StudioPopup::onUndo));
+                addButton("Rehacer", 250.f, 85.f, menu_selector(StudioPopup::onRedo));
+                addButton("Salir", 170.f, 35.f, menu_selector(StudioPopup::onExit));
+                return true;
+            }
+
+            void onLayout(CCObject*) {
+                createLayout(m_editor);
+                this->onClose(nullptr);
+            }
+            void onDeco(CCObject*) {
+                createBasicDeco(m_editor);
+                this->onClose(nullptr);
+            }
+            void onSelectAll(CCObject*) {
+                selectEverything(m_editor);
+                this->onClose(nullptr);
+            }
+            void onDelete(CCObject*) {
+                deleteSelection(m_editor);
+                this->onClose(nullptr);
+            }
+            void onUndo(CCObject*) { undo(m_editor); }
+            void onRedo(CCObject*) { redo(m_editor); }
+            void onExit(CCObject*) { this->onClose(nullptr); }
+
+        public:
+            static StudioPopup* create(EditorUI* editor) {
+                auto popup = new StudioPopup;
+                if (popup->init(editor)) {
+                    popup->autorelease();
+                    return popup;
                 }
-            );
-        }
+                delete popup;
+                return nullptr;
+            }
+        };
     }
 
-    void openStudio(EditorPauseLayer* pauseLayer) {
-        createQuickPopup(
-            "Ryofeer | Editor Studio",
-            "Escribe tus ideas en español en futuras versiones.\n\nEsta versión inicial incluye Layout 1.0, Deco básica, selección, borrar y Undo/Redo.",
-            "Crear Layout", "Herramientas",
-            [pauseLayer](auto, bool second) {
-                if (second) {
-                    createQuickPopup(
-                        "Ryofeer | Herramientas",
-                        "Elige qué quieres hacer.",
-                        "Seleccionar", "Más acciones",
-                        [pauseLayer](auto, bool more) {
-                            if (more) {
-                                showMore(pauseLayer);
-                                return;
-                            }
-                            auto editor = getEditor(pauseLayer);
-                            if (editor) selectEverything(editor);
-                        }
-                    );
-                    return;
-                }
-                auto editor = getEditor(pauseLayer);
-                if (!editor) return;
-                createLayout(editor);
-                FLAlertLayer::create("Ryofeer", "Layout 1.0 creado. Es una base sencilla para seguir editando y decorar.", "OK")->show();
-            }
-        );
+    void openStudio(EditorUI* editor) {
+        if (!editor) return;
+        if (auto popup = StudioPopup::create(editor)) popup->show();
     }
 }
