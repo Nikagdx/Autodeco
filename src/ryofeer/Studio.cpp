@@ -71,16 +71,18 @@ namespace Ryofeer {
             }
 
             bool init(EditorUI* editor) {
-                if (!Popup::init(340.f, 230.f)) return false;
+                if (!Popup::init(340.f, 270.f)) return false;
                 m_editor = editor;
                 this->setTitle("AutoDeco");
 
-                addButton("Crear Layout", 90.f, 165.f, menu_selector(StudioPopup::onLayout));
-                addButton("Deco basica", 250.f, 165.f, menu_selector(StudioPopup::onDeco));
-                addButton("Seleccionar todo", 90.f, 125.f, menu_selector(StudioPopup::onSelectAll));
-                addButton("Borrar", 250.f, 125.f, menu_selector(StudioPopup::onDelete));
-                addButton("Deshacer", 90.f, 85.f, menu_selector(StudioPopup::onUndo));
-                addButton("Rehacer", 250.f, 85.f, menu_selector(StudioPopup::onRedo));
+                addButton("Crear Layout", 90.f, 205.f, menu_selector(StudioPopup::onLayout));
+                addButton("Deco basica", 250.f, 205.f, menu_selector(StudioPopup::onDeco));
+                addButton("Seleccionar todo", 90.f, 165.f, menu_selector(StudioPopup::onSelectAll));
+                addButton("Borrar", 250.f, 165.f, menu_selector(StudioPopup::onDelete));
+                addButton("Deshacer", 90.f, 125.f, menu_selector(StudioPopup::onUndo));
+                addButton("Rehacer", 250.f, 125.f, menu_selector(StudioPopup::onRedo));
+                addButton("Dificultad", 90.f, 80.f, menu_selector(StudioPopup::onLevel));
+                addButton("Ver layout", 250.f, 80.f, menu_selector(StudioPopup::onShow));
                 addButton("Chat", 70.f, 35.f, menu_selector(StudioPopup::onChat));
                 addButton("Estilo", 170.f, 35.f, menu_selector(StudioPopup::onStyle));
                 addButton("Salir", 270.f, 35.f, menu_selector(StudioPopup::onExit));
@@ -112,6 +114,14 @@ namespace Ryofeer {
             void onStyle(CCObject*) {
                 FLAlertLayer::create("AutoDeco",
                     fmt::format("Estilo de deco: {}", nextDecoStyle()).c_str(), "OK")->show();
+            }
+            void onShow(CCObject*) {
+                showLayout(m_editor);
+                this->onClose(nullptr);
+            }
+            void onLevel(CCObject*) {
+                FLAlertLayer::create("AutoDeco",
+                    fmt::format("Dificultad del layout: {}", nextDifficulty()).c_str(), "OK")->show();
             }
             void onChat(CCObject*) {
                 auto editor = m_editor;

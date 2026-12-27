@@ -15,6 +15,7 @@ namespace Ryofeer {
         if (has("rehac") || has("rehaz") || has("redo")) return Command::Redo;
         if (has("borr") || has("elimin")) return Command::DeleteSelected;
         if (has("select all") || (has("seleccion") && has("tod"))) return Command::SelectAll;
+        if (has("mostrar") || has("muestra")) return Command::ShowLayout;
         if (has("deco")) return Command::Deco;
         if (has("layout") || has("nivel base")) return Command::Layout;
         return Command::Unknown;

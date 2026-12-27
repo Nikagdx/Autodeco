@@ -14,11 +14,47 @@ using namespace geode::prelude;
 
 namespace Ryofeer {
     namespace {
-        constexpr int kStyleCount = 6;
+        constexpr int kStyleCount = 7;
         constexpr char const* kStyleNames[kStyleCount] = {
-            "Dreiton", "Aquarius", "First Race", "Slam", "Shock", "Sunshine"
+            "Limpio", "Dreiton", "Aquarius", "First Race", "Slam", "Shock", "Sunshine"
         };
         int s_style = 0;
+
+        constexpr char const* kLevelNames[3] = {"Easy", "Normal", "Hard"};
+        int s_level = 1;
+
+        // Deco simple: una pieza sobre cada bloque y un detalle cada tres.
+        std::vector<Template> const kCleanDeco = {
+            {{207, 0.f, 0.f, ",21,900,22,900"}},
+            {{207, 0.f, 0.f, ",21,900,22,900"}},
+            {{207, 0.f, 0.f, ",21,900,22,900"}, {120, 0.f, -10.f, ",21,901,24,-3"}}
+        };
+        // Fondo (1000), suelo (1001), bloques y detalles.
+        std::vector<Color> const kCleanColors = {
+            {1000, 20, 20, 60, 1.f, false}, {1001, 10, 10, 35, 1.f, false},
+            {900, 0, 220, 255, 1.f, false}, {901, 255, 255, 255, .5f, true}
+        };
+
+        // Estructuras de cubo medidas en casillas {columna, fila, ID}.
+        // 1 = bloque, 8 = pincho.
+        struct Cell { int col, row, id; };
+        struct Pattern { int level; int width; std::vector<Cell> cells; };
+        std::vector<Pattern> const kPatterns = {
+            // Easy
+            {0, 1, {{0,0,8}}},
+            {0, 1, {{0,0,1}}},
+            {0, 5, {{0,0,1},{1,0,1},{2,0,1},{3,0,1},{4,0,1}}},
+            // Normal
+            {1, 2, {{0,0,8},{1,0,8}}},
+            {1, 8, {{0,0,1},{1,0,1},{2,0,1},{3,0,1},{4,0,1},{5,0,1},{6,0,1},{7,0,1},{5,1,8}}},
+            {1, 9, {{0,0,1},{1,0,1},{2,0,1},{3,0,1},{4,0,1},{5,0,1},{6,0,1},{7,0,1},{8,0,1},
+                    {4,1,1},{5,1,1},{6,1,1},{7,1,1},{8,1,1}}},
+            // Hard
+            {2, 3, {{0,0,8},{1,0,8},{2,0,8}}},
+            {2, 8, {{0,0,1},{1,0,1},{2,0,1},{3,0,8},{4,0,8},{5,0,1},{6,0,1},{7,0,1}}},
+            {2, 10, {{0,0,1},{1,0,1},{2,0,1},{3,0,1},{4,0,1},{5,0,1},{6,0,1},{7,0,1},{8,0,1},{9,0,1},
+                     {4,1,8},{9,1,8}}}
+        };
 
         // La cadena de nivel guarda la Y con 90 unidades menos que el editor.
         constexpr float kEditorGround = 90.f;
@@ -29,11 +65,11 @@ namespace Ryofeer {
 
         // Estilo original (nivel "Dreiton 2" de 4575 objetos).
         std::vector<Template> const kDreitonDeco = {
-            {{207, 0.f, 0.f, ",21,7,22,7"}, {211, -15.f, 15.f, ",21,1,24,11,128,4,129,4"},
-             {120, 10.f, -2.f, ",21,16,24,-3,128,1.7,129,1.7"}},
-            {{207, 0.f, 0.f, ",21,7,22,7"}, {551, -8.f, 2.f, ",21,16,24,-3,128,1.7,129,1.7"}},
-            {{207, 0.f, 0.f, ",21,7,22,7"}, {211, -15.f, -15.f, ",21,1,24,11,128,4,129,4"},
-             {120, 1.f, -11.f, ",21,16,24,-3,128,1.7,129,1.7"}}
+            {{207, 0.f, 0.f, ",21,900,22,900"}, {211, -15.f, 15.f, ",21,1,24,11,128,4,129,4"},
+             {120, 10.f, -2.f, ",21,901,24,-3,128,1.7,129,1.7"}},
+            {{207, 0.f, 0.f, ",21,900,22,900"}, {551, -8.f, 2.f, ",21,901,24,-3,128,1.7,129,1.7"}},
+            {{207, 0.f, 0.f, ",21,900,22,900"}, {211, -15.f, -15.f, ",21,1,24,11,128,4,129,4"},
+             {120, 1.f, -11.f, ",21,901,24,-3,128,1.7,129,1.7"}}
         };
     }
 
@@ -52,48 +88,87 @@ namespace Ryofeer {
             return static_cast<char>(std::tolower(c));
         });
         constexpr char const* words[kStyleCount] = {
-            "dreiton", "aquarius", "first race", "slam", "shock", "sunshine"
+            "limpio", "dreiton", "aquarius", "first race", "slam", "shock", "sunshine"
         };
+        auto has = [&lower](char const* w) { return lower.find(w) != std::string::npos; };
+        if (has("easy") || has("facil") || has("fácil")) s_level = 0;
+        if (has("normal")) s_level = 1;
+        if (has("hard") || has("dif")) s_level = 2;
         for (int i = 0; i < kStyleCount; ++i) {
             if (lower.find(words[i]) != std::string::npos) s_style = i;
         }
     }
 
+    namespace {
+        void setBlockHidden(LevelEditorLayer* layer, CCPoint const& where, bool hidden) {
+            for (auto object : CCArrayExt<GameObject*>(layer->m_objects)) {
+                if (object->m_objectID >= 1 && object->m_objectID <= 7 &&
+                    ccpDistance(object->getPosition(), where) < 1.f) {
+                    object->m_isHide = hidden;
+                }
+            }
+        }
+    }
+
+    char const* nextDifficulty() {
+        s_level = (s_level + 1) % 3;
+        return kLevelNames[s_level];
+    }
+
     bool createLayout(EditorUI* editor, int sections) {
         if (!editor || !editor->m_editorLayer) return false;
         auto layer = editor->m_editorLayer;
-        sections = std::clamp(sections, 2, 30);
+        sections = std::clamp(sections, 2, 60);
 
         // Empieza despues del ultimo objeto que ya exista.
-        float start = 90.f;
+        float last = 0.f;
         for (auto object : CCArrayExt<GameObject*>(layer->m_objects)) {
-            start = std::max(start, object->getPosition().x + 150.f);
+            last = std::max(last, object->getPosition().x);
         }
-        start = std::floor(start / 30.f) * 30.f;
+        // Siempre deja al menos 10 casillas libres al principio.
+        int column = std::max(10, static_cast<int>(last / 30.f) + 8);
+
+        std::vector<size_t> pool;
+        for (size_t i = 0; i < kPatterns.size(); ++i) {
+            if (kPatterns[i].level <= s_level) pool.push_back(i);
+        }
 
         static std::mt19937 rng{std::random_device{}()};
-        std::uniform_int_distribution<size_t> pick(0, kLayoutChunks.size() - 1);
+        std::uniform_int_distribution<size_t> pick(0, pool.size() - 1);
+        std::uniform_int_distribution<int> extra(0, 2);
+        int const gap = 7 - s_level;
 
         std::string result;
-        size_t last = kLayoutChunks.size();
+        size_t previous = pool.size();
         for (int i = 0; i < sections; ++i) {
             size_t index = pick(rng);
-            if (index == last) index = (index + 1) % kLayoutChunks.size();
-            last = index;
-            for (auto const& piece : kLayoutChunks[index]) {
-                result += objectString(piece, start, 0.f);
+            if (index == previous) index = (index + 1) % pool.size();
+            previous = index;
+            auto const& pattern = kPatterns[pool[index]];
+            for (auto const& cell : pattern.cells) {
+                result += fmt::format("1,{},2,{},3,{};", cell.id,
+                    (column + cell.col) * 30 + 15, cell.row * 30 + 15);
             }
-            start += 330.f; // tramo de 8 casillas + 3 libres
+            column += pattern.width + gap + extra(rng);
         }
 
         layer->createObjectsFromString(result, false, false);
         return true;
     }
 
+    bool showLayout(EditorUI* editor) {
+        if (!editor || !editor->m_editorLayer) return false;
+        for (auto object : CCArrayExt<GameObject*>(editor->m_editorLayer->m_objects)) {
+            if (object->m_objectID >= 1 && object->m_objectID <= 7) object->m_isHide = false;
+        }
+        return true;
+    }
+
     bool createBasicDeco(EditorUI* editor) {
         if (!editor || !editor->m_editorLayer) return false;
         auto layer = editor->m_editorLayer;
-        auto const& templates = s_style == 0 ? kDreitonDeco : kDecoStyles[s_style - 1];
+        auto const& templates = s_style == 0 ? kCleanDeco
+            : s_style == 1 ? kDreitonDeco : kDecoStyles[s_style - 2];
 
         std::vector<CCPoint> blocks;
         std::vector<std::pair<int, CCPoint>> existing;
@@ -117,6 +192,10 @@ namespace Ryofeer {
             });
             if (decorated) continue;
 
+            // Estilos con pieza 207 sobre el bloque: se oculta el bloque del
+            // layout (conserva su colision). En el editor se sigue viendo.
+            if (s_style <= 1) setBlockHidden(layer, block, true);
+
             for (auto const& piece : t) {
                 result += objectString(piece, block.x, block.y - kEditorGround);
             }
@@ -124,6 +203,21 @@ namespace Ryofeer {
         }
 
         if (result.empty()) return false;
+
+        // Colores automaticos: triggers de color antes del inicio del nivel.
+        std::vector<GameObject*> old;
+        for (auto object : CCArrayExt<GameObject*>(layer->m_objects)) {
+            auto pos = object->getPosition();
+            if (object->m_objectID == 899 && pos.x < 0.f && pos.y >= 900.f) old.push_back(object);
+        }
+        for (auto object : old) layer->removeObject(object, false);
+
+        auto const& colors = s_style == 0 ? kCleanColors : kStyleColors[s_style - 1];
+        int row = 0;
+        for (auto const& c : colors) {
+            result += fmt::format("1,899,2,-45,3,{},36,1,7,{},8,{},9,{},10,0,35,{},23,{}{};",
+                915 + 30 * row++, c.r, c.g, c.b, c.opacity, c.channel, c.blending ? ",17,1" : "");
+        }
         layer->createObjectsFromString(result, false, false);
         return true;
     }

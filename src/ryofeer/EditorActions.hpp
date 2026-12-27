@@ -4,11 +4,13 @@
 #include <string>
 
 namespace Ryofeer {
-    bool createLayout(EditorUI* editor, int sections = 10);
+    bool createLayout(EditorUI* editor, int sections = 20);
     bool createBasicDeco(EditorUI* editor);
+    char const* nextDifficulty();
     char const* nextDecoStyle();
     char const* decoStyleName();
     void chooseStyleFromText(std::string const& text);
+    bool showLayout(EditorUI* editor);
     bool selectEverything(EditorUI* editor);
     bool deleteSelection(EditorUI* editor);
     bool undo(EditorUI* editor);

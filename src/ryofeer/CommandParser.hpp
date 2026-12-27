@@ -9,7 +9,8 @@ namespace Ryofeer {
         SelectAll,
         DeleteSelected,
         Undo,
-        Redo
+        Redo,
+        ShowLayout
     };
 
     Command parseSpanishCommand(std::string text);
