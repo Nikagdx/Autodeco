@@ -1,25 +1,71 @@
-name: Build
-on: [push, workflow_dispatch]
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [Android32, Android64]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: geode-sdk/build-geode-mod@main
-        with:
-          target: ${{ matrix.target }}
-          combine: true
-  package:
-    needs: [build]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: geode-sdk/build-geode-mod/combine@main
-        id: build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: AutoDeco
-          path: ${{ steps.build.outputs.build-output }}
+#include <Geode/Geode.hpp>
+#include <Geode/modify/EditorPauseLayer.hpp>
+#include <set>
+using namespace geode::prelude;
+
+static int opt(char const* k) { return Mod::get()->getSettingValue<int64_t>(k); }
+static std::pair<int, int> cell(CCPoint p) { return { (int)(p.x / 30), (int)(p.y / 30) }; }
+
+class $modify(DecoPause, EditorPauseLayer) {
+    bool init(LevelEditorLayer* editor) {
+        if (!EditorPauseLayer::init(editor)) return false;
+        auto menu = CCMenu::create();
+        menu->setPosition({ CCDirector::get()->getWinSize().width / 2, 25.f });
+        menu->addChild(CCMenuItemSpriteExtra::create(ButtonSprite::create("Auto Deco"),
+            this, menu_selector(DecoPause::onDeco)));
+        menu->addChild(CCMenuItemSpriteExtra::create(ButtonSprite::create("Layout + Deco"),
+            this, menu_selector(DecoPause::onLayout)));
+        menu->addChild(CCMenuItemSpriteExtra::create(ButtonSprite::create("Decorar todo"),
+            this, menu_selector(DecoPause::onDecoAll)));
+        menu->setScale(.7f);
+        menu->alignItemsHorizontallyWithPadding(10.f);
+        this->addChild(menu, 100);
+        return true;
+}    void onLayout(CCObject*) {
+        auto editor = m_editorLayer;
+        float last = 0;
+        for (auto o : CCArrayExt<GameObject*>(editor->m_objects))
+            if (o->getPositionX() > last) last = o->getPositionX();
+        int col = (int)(last / 30) + 15;
+        std::string data;
+        auto put = [&](int id, int c, int row) {
+            data += fmt::format("1,{},2,{},3,{};", id, c * 30 + 15, row * 30 + 15);
+        };
+        auto block = [&](int c, int row) {
+            put(1, c, row);
+            if (c % opt("spacing") == 0)
+                data += fmt::format("1,{},2,{},3,{},20,{};", opt("top-id"),
+                    c * 30 + 15, row * 30 + 45, opt("layer"));
+        };
+        for (int i = 0; i < opt("obstacles"); i++) {
+            int type = std::rand() % 3;
+            if (type == 0) { put(8, col, 0); col += 1; }
+            if (type == 1) { put(8, col, 0); put(8, col + 1, 0); col += 2; }
+            if (type == 2) { for (int k = 0; k < 4; k++) block(col + k, 0); col += 4; }
+            col += 6;
+        }
+        editor->createObjectsFromString(data, false, false);
+            }    void onDeco(CCObject*) { decorate(m_editorLayer->m_editorUI->getSelectedObjects()); }
+    void onDecoAll(CCObject*) { decorate(m_editorLayer->m_objects); }
+
+    void decorate(CCArray* list) {
+        if (!list) return;
+        auto editor = m_editorLayer;
+        std::set<std::pair<int, int>> used;
+        for (auto o : CCArrayExt<GameObject*>(editor->m_objects))
+            used.insert(cell(o->getPosition()));
+        std::string data;
+        auto add = [&](int id, CCPoint p) {
+            if (p.y < 90 || used.count(cell(p))) return;
+            data += fmt::format("1,{},2,{},3,{},20,{};", id, p.x, p.y - 90, opt("layer"));
+        };
+        for (auto o : CCArrayExt<GameObject*>(list)) {
+            auto p = o->getPosition();
+            if (o->m_objectType != GameObjectType::Solid) continue;
+            if (cell(p).first % opt("spacing") != 0) continue;
+            add(opt("top-id"), { p.x, p.y + 30 });
+            add(opt("bottom-id"), { p.x, p.y - 30 });
+        }
+        if (!data.empty()) editor->createObjectsFromString(data, false, false);
+    }
+};
