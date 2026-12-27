@@ -1,10 +1,10 @@
-# Ryofeer — primer incremento funcional
+# AutoDeco
 
 Objetivo: Geode SDK 6.2.0, Geometry Dash 2.2091 Android ARM32/ARM64.
 
 ## Qué incluye esta entrega
 
-- Botón Ryofeer en el menú de pausa del editor.
+- Botón AutoDeco en el editor y en el menú de pausa.
 - Generador de layout 1.0 básico con bloque ID 1 y pincho ID 8.
 - Deco geométrica inicial usando ID 2.
 - Seleccionar todo y borrar selección.

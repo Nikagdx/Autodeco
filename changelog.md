@@ -1,0 +1,7 @@
+# Changelog de AutoDeco
+
+## v1.0.1
+- El mod ahora se llama AutoDeco.
+- Nuevo boton AutoDeco dentro del editor y en el menu de pausa.
+- El boton ya no depende de los IDs de menus del juego.
+- Ventana unica con boton Salir y X para cerrarla sin ejecutar nada.
