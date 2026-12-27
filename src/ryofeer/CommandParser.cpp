@@ -8,18 +8,15 @@ namespace Ryofeer {
             return static_cast<char>(std::tolower(c));
         });
 
-        if (text.find("seleccionar todo") != std::string::npos || text.find("select all") != std::string::npos)
-            return Command::SelectAll;
-        if (text.find("borrar") != std::string::npos || text.find("eliminar") != std::string::npos)
-            return Command::DeleteSelected;
-        if (text.find("deshacer") != std::string::npos || text.find("undo") != std::string::npos)
-            return Command::Undo;
-        if (text.find("rehacer") != std::string::npos || text.find("redo") != std::string::npos)
-            return Command::Redo;
-        if (text.find("deco") != std::string::npos || text.find("decora") != std::string::npos || text.find("decorar") != std::string::npos)
-            return Command::Deco;
-        if (text.find("layout") != std::string::npos || text.find("nivel base") != std::string::npos)
-            return Command::Layout;
+        auto has = [&text](char const* word) { return text.find(word) != std::string::npos; };
+
+        // Raices cortas para aceptar "borra", "borrar", "selecciona"...
+        if (has("deshac") || has("deshaz") || has("undo")) return Command::Undo;
+        if (has("rehac") || has("rehaz") || has("redo")) return Command::Redo;
+        if (has("borr") || has("elimin")) return Command::DeleteSelected;
+        if (has("select all") || (has("seleccion") && has("tod"))) return Command::SelectAll;
+        if (has("deco")) return Command::Deco;
+        if (has("layout") || has("nivel base")) return Command::Layout;
         return Command::Unknown;
     }
 }

@@ -5,6 +5,7 @@
 
 namespace Ryofeer {
     bool runSpanishCommand(EditorUI* editor, std::string const& text) {
+        chooseStyleFromText(text);
         switch (parseSpanishCommand(text)) {
             case Command::Layout: return createLayout(editor);
             case Command::Deco: return createBasicDeco(editor);

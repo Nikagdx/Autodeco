@@ -1,57 +1,130 @@
 #include "EditorActions.hpp"
 #include <Geode/binding/LevelEditorLayer.hpp>
+#include <Geode/binding/GameObject.hpp>
+#include <string>
+#include <vector>
 #include <algorithm>
-#include "ObjectDatabase.hpp"
+#include "Styles.hpp"
+#include <cctype>
+#include <cmath>
+#include <random>
+#include <utility>
 
 using namespace geode::prelude;
 
 namespace Ryofeer {
     namespace {
-        // The uploaded catalogue contains these object IDs. The first milestone
-        // deliberately uses a small, fixed palette rather than guessing at all
-        // 1,606 catalogued IDs (the file does not label their visual categories).
-        constexpr int kGroundBlock = 1;
-        constexpr int kSpike = 8;
-        constexpr int kDecorationBlock = 2;
+        constexpr int kStyleCount = 6;
+        constexpr char const* kStyleNames[kStyleCount] = {
+            "Dreiton", "Aquarius", "First Race", "Slam", "Shock", "Sunshine"
+        };
+        int s_style = 0;
 
-        void place(EditorUI* editor, int objectID, float x, float y) {
-            if (!editor || !isCataloguedObjectId(objectID)) return;
-            // onCreateObject performs the editor's normal object creation path,
-            // including snapping, adding to the level and registering undo data.
-            editor->m_clickAtPosition = CCPoint(x, y);
-            editor->onCreateObject(objectID);
+        // La cadena de nivel guarda la Y con 90 unidades menos que el editor.
+        constexpr float kEditorGround = 90.f;
+
+        std::string objectString(Piece const& p, float x, float y) {
+            return fmt::format("1,{},2,{},3,{}{};", p.id, x + p.x, y + p.y, p.extra);
+        }
+
+        // Estilo original (nivel "Dreiton 2" de 4575 objetos).
+        std::vector<Template> const kDreitonDeco = {
+            {{207, 0.f, 0.f, ",21,7,22,7"}, {211, -15.f, 15.f, ",21,1,24,11,128,4,129,4"},
+             {120, 10.f, -2.f, ",21,16,24,-3,128,1.7,129,1.7"}},
+            {{207, 0.f, 0.f, ",21,7,22,7"}, {551, -8.f, 2.f, ",21,16,24,-3,128,1.7,129,1.7"}},
+            {{207, 0.f, 0.f, ",21,7,22,7"}, {211, -15.f, -15.f, ",21,1,24,11,128,4,129,4"},
+             {120, 1.f, -11.f, ",21,16,24,-3,128,1.7,129,1.7"}}
+        };
+    }
+
+    char const* nextDecoStyle() {
+        s_style = (s_style + 1) % kStyleCount;
+        return kStyleNames[s_style];
+    }
+
+    char const* decoStyleName() {
+        return kStyleNames[s_style];
+    }
+
+    void chooseStyleFromText(std::string const& text) {
+        std::string lower = text;
+        std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        });
+        constexpr char const* words[kStyleCount] = {
+            "dreiton", "aquarius", "first race", "slam", "shock", "sunshine"
+        };
+        for (int i = 0; i < kStyleCount; ++i) {
+            if (lower.find(words[i]) != std::string::npos) s_style = i;
         }
     }
 
-    bool createLayout(EditorUI* editor, int blocks) {
+    bool createLayout(EditorUI* editor, int sections) {
         if (!editor || !editor->m_editorLayer) return false;
-        blocks = std::clamp(blocks, 12, 80);
+        auto layer = editor->m_editorLayer;
+        sections = std::clamp(sections, 2, 30);
 
-        // Simple 1.0 gameplay base: a ground row with spaced obstacles.
-        // It is intentionally a starter layout, not a difficulty-perfect level.
-        for (int i = 0; i < blocks; ++i) {
-            const float x = 90.f + static_cast<float>(i) * 30.f;
-            place(editor, kGroundBlock, x, 90.f);
+        // Empieza despues del ultimo objeto que ya exista.
+        float start = 90.f;
+        for (auto object : CCArrayExt<GameObject*>(layer->m_objects)) {
+            start = std::max(start, object->getPosition().x + 150.f);
         }
-        for (int i = 4; i < blocks - 2; i += 6) {
-            const float x = 90.f + static_cast<float>(i) * 30.f;
-            place(editor, kSpike, x, 120.f);
+        start = std::floor(start / 30.f) * 30.f;
+
+        static std::mt19937 rng{std::random_device{}()};
+        std::uniform_int_distribution<size_t> pick(0, kLayoutChunks.size() - 1);
+
+        std::string result;
+        size_t last = kLayoutChunks.size();
+        for (int i = 0; i < sections; ++i) {
+            size_t index = pick(rng);
+            if (index == last) index = (index + 1) % kLayoutChunks.size();
+            last = index;
+            for (auto const& piece : kLayoutChunks[index]) {
+                result += objectString(piece, start, 0.f);
+            }
+            start += 330.f; // tramo de 8 casillas + 3 libres
         }
+
+        layer->createObjectsFromString(result, false, false);
         return true;
     }
 
-    bool createBasicDeco(EditorUI* editor, int sections) {
+    bool createBasicDeco(EditorUI* editor) {
         if (!editor || !editor->m_editorLayer) return false;
-        sections = std::clamp(sections, 2, 20);
+        auto layer = editor->m_editorLayer;
+        auto const& templates = s_style == 0 ? kDreitonDeco : kDecoStyles[s_style - 1];
 
-        // Basic geometric trim using a confirmed ID from the supplied level
-        // catalogue. A richer style palette needs visual/category labels for IDs.
-        for (int section = 0; section < sections; ++section) {
-            const float x = 120.f + static_cast<float>(section) * 180.f;
-            place(editor, kDecorationBlock, x, 210.f);
-            place(editor, kDecorationBlock, x + 30.f, 240.f);
-            place(editor, kDecorationBlock, x + 60.f, 210.f);
+        std::vector<CCPoint> blocks;
+        std::vector<std::pair<int, CCPoint>> existing;
+        for (auto object : CCArrayExt<GameObject*>(layer->m_objects)) {
+            int id = object->m_objectID;
+            if (id >= 1 && id <= 7) blocks.push_back(object->getPosition());
+            existing.push_back({id, object->getPosition()});
         }
+
+        std::string result;
+        size_t index = 0;
+        for (auto const& block : blocks) {
+            auto const& t = templates[index % templates.size()];
+            // No repetir la misma decoracion sobre un bloque ya decorado.
+            bool decorated = std::any_of(templates.begin(), templates.end(), [&](Template const& other) {
+                auto const& first = other.front();
+                CCPoint where{block.x + first.x, block.y + first.y};
+                return std::any_of(existing.begin(), existing.end(), [&](auto const& e) {
+                    return e.first == first.id && ccpDistance(e.second, where) < 1.f;
+                });
+            });
+            if (decorated) continue;
+
+            for (auto const& piece : t) {
+                result += objectString(piece, block.x, block.y - kEditorGround);
+            }
+            ++index;
+        }
+
+        if (result.empty()) return false;
+        layer->createObjectsFromString(result, false, false);
         return true;
     }
 
