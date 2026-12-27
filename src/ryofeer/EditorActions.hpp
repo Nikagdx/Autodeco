@@ -6,9 +6,7 @@
 namespace Ryofeer {
     bool createLayout(EditorUI* editor, int sections = 20);
     bool createBasicDeco(EditorUI* editor);
-    bool importLevelString(EditorUI* editor, std::string const& levelData);
     char const* nextDifficulty();
-    char const* difficultyName();
     char const* nextDecoStyle();
     char const* decoStyleName();
     void chooseStyleFromText(std::string const& text);
